@@ -66,7 +66,6 @@ export interface FirecrawlSearchRequest {
   enterprise?: SearchEnterpriseOption[];
   advancedSearchOptions?: AdvancedSearchOptions;
   advancedScrapeOptions?: AdvancedScrapeOptions;
-  includeRawResults: boolean;
 }
 
 export interface SearchContextConstraints {
@@ -118,7 +117,6 @@ export interface FirecrawlSearchResponse {
     rawResultCount?: Partial<Record<SearchSource, number>>;
   };
   warnings?: string[];
-  rawResults?: unknown;
 }
 
 export interface SearchExecutionOptions {

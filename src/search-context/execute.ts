@@ -98,6 +98,43 @@ function includeDomains(input: FirecrawlSearchRequest): string[] {
   );
 }
 
+function sourcePolicyCoverageWarnings(
+  input: FirecrawlSearchRequest,
+  results: FirecrawlSearchResponse['results']
+): string[] {
+  const includes = includeDomains(input);
+  if (includes.length <= 1) return [];
+
+  const covered = new Set<string>();
+  for (const result of results) {
+    const resultDomain = getUrlDomain(result.url);
+    if (!resultDomain) continue;
+    for (const domain of includes) {
+      if (domainMatches(resultDomain, domain)) covered.add(domain);
+    }
+  }
+
+  if (covered.size === 0 && results.length > 0) {
+    return [
+      'sourcePolicy returned results but none matched the requested includeDomains after normalization',
+    ];
+  }
+
+  if (covered.size === 0) {
+    return [
+      'sourcePolicy includeDomains returned no covered domains; try a more focused query or split unrelated domains into separate searches',
+    ];
+  }
+
+  if (covered.size < Math.min(includes.length, input.maxResults)) {
+    return [
+      `sourcePolicy covered ${covered.size} of ${includes.length} includeDomains; split unrelated domains into focused follow-up searches if coverage matters`,
+    ];
+  }
+
+  return [];
+}
+
 function shouldHybridBackfill(
   input: FirecrawlSearchRequest,
   payloads: FirecrawlSearchPayload[]
@@ -183,7 +220,8 @@ export async function searchContext(
   warnings.push(
     ...warningMessages(payloads),
     ...normalized.warnings,
-    ...limited.warnings
+    ...limited.warnings,
+    ...sourcePolicyCoverageWarnings(input, limited.results)
   );
 
   return {
@@ -210,6 +248,5 @@ export async function searchContext(
       rawResultCount: rawResultCounts(payloads),
     },
     warnings: warnings.length ? Array.from(new Set(warnings)) : undefined,
-    rawResults: input.includeRawResults ? payloads : undefined,
   };
 }

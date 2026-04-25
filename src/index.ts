@@ -548,45 +548,30 @@ Use firecrawl_scrape instead when you already know the exact URL and need
 page-specific extraction, JSON extraction, screenshots, actions, branding, or
 other exact-page scrape behavior.
 
-The query also supports search operators, that you can use if needed to refine the search:
-| Operator | Functionality | Examples |
----|-|-|
-| \`"\"\` | Non-fuzzy matches a string of text | \`"Firecrawl"\`
-| \`-\` | Excludes certain keywords or negates other operators | \`-bad\`, \`-site:firecrawl.dev\`
-| \`site:\` | Only returns results from a specified website | \`site:firecrawl.dev\`
-| \`filetype:\` | Only returns results with a specific file extension | \`filetype:pdf\`, \`-filetype:pdf\`
-| \`inurl:\` | Only returns results that include a word in the URL | \`inurl:firecrawl\`
-| \`allinurl:\` | Only returns results that include multiple words in the URL | \`allinurl:git firecrawl\`
-| \`intitle:\` | Only returns results that include a word in the title of the page | \`intitle:Firecrawl\`
-| \`allintitle:\` | Only returns results that include multiple words in the title of the page | \`allintitle:firecrawl playground\`
-| \`related:\` | Only returns results that are related to a specific domain | \`related:firecrawl.dev\`
-| \`imagesize:\` | Only returns images with exact dimensions | \`imagesize:1920x1080\`
-| \`larger:\` | Only returns images larger than specified dimensions | \`larger:1920x1080\`
-
-**Best for:** Finding sources across the web; getting bounded context for coding agents; docs/API lookups; release notes and changelogs; GitHub/research/PDF discovery; freshness-sensitive lookups; source-policy constrained search.
-**Not recommended for:** Searching the local filesystem; exact URL extraction (use scrape); comprehensive coverage of one known website (use map or crawl).
-**Common mistakes:** Using crawl or map for open-ended questions (use search instead).
+**Best for:** Finding web sources, getting bounded context for coding agents, docs/API lookups, release notes, freshness-sensitive lookups, and source-policy constrained search.
+**Not for:** Local filesystem search, exact URL extraction, or comprehensive coverage of one known site.
+**Common path:** start with search; scrape only the exact URLs that still need page-specific evidence.
 **Sources:** web, images, news. Defaults to web.
 **Categories:** github, research, pdf.
 **API parity:** sources and categories accept simple string values or public API { type } objects.
 **Enterprise search:** enterprise accepts default, anon, and zdr for Search ZDR behavior when enabled for your team.
-**Source policy:** Prefer sourcePolicy.includeDomains/excludeDomains over manually writing many site: operators when you need hard returned-domain constraints.
+**Source policy:** Prefer sourcePolicy.includeDomains/excludeDomains over manually writing site: operators. For many unrelated domains, use focused follow-up searches if the first result set collapses to one domain or returns no results.
 **Advanced search options:** advancedSearchOptions supports exact tbs and legacy filter pass-through. Do not combine freshness and advancedSearchOptions.tbs.
 **Content modes:**
 - \`results\`: title, URL, description/snippet, source, category, and position only. Cheapest discovery mode.
-- \`summary\`: Firecrawl summary context for each result. Default agent-context mode.
-- \`chunks\`: focused extractive chunks selected from markdown using query and optional focus. Useful for inspectable coding evidence under a hard character budget.
+- \`summary\`: Firecrawl summary context for each result. Good first-pass agent context.
+- \`chunks\`: focused extractive chunks selected from markdown using query and optional focus. Use when snippets/summaries are not enough.
 - \`markdown\`: capped markdown content per result.
 **Character budgets:** maxCharsTotal is a hard cap for returned content/chunks. Metadata such as title, URL, and description is not counted.
 **Advanced scrape options:** advancedScrapeOptions can tune search-result scraping, but content owns formats. Use firecrawl_scrape for exact-page JSON extraction, screenshots, actions, and exact-page scrape-only privacy controls.
 
-**Usage Example (bounded context):**
+**Usage Example (agent context):**
 \`\`\`json
 {
   "name": "firecrawl_search",
   "arguments": {
     "query": "Firecrawl Search API categories timeout ignoreInvalidURLs",
-    "content": "chunks",
+    "content": "summary",
     "focus": "request parameters, defaults, response fields, and edge cases",
     "maxResults": 5,
     "maxCharsPerResult": 1200,

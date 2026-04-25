@@ -100,7 +100,6 @@ export const searchContextSchema = z
     enterprise: z.array(z.enum(['default', 'anon', 'zdr'])).optional(),
     advancedSearchOptions: advancedSearchOptionsSchema.optional(),
     advancedScrapeOptions: advancedScrapeOptionsSchema.optional(),
-    includeRawResults: z.boolean().default(false),
   })
   .strict()
   .superRefine((value, ctx) => {

@@ -4,6 +4,7 @@ import { FastMCP, type Logger } from 'firecrawl-fastmcp';
 import { z } from 'zod';
 import FirecrawlApp from '@mendable/firecrawl-js';
 import type { IncomingHttpHeaders } from 'http';
+import { searchContext, searchContextSchema } from './search-context/index.js';
 
 dotenv.config({ debug: false, quiet: true });
 
@@ -537,7 +538,15 @@ Map a website to discover all indexed URLs on the site.
 server.addTool({
   name: 'firecrawl_search',
   description: `
-Search the web and optionally extract content from search results. This is the most powerful web search tool available, and if available you should always default to using this tool for any web search needs.
+Search the web and optionally return bounded, agent-ready page context.
+
+Use this when you do not know the exact URL yet and need to discover sources.
+The tool can return lightweight search results only, Firecrawl summaries,
+focused chunks, or capped markdown from the discovered pages.
+
+Use firecrawl_scrape instead when you already know the exact URL and need
+page-specific extraction, JSON extraction, screenshots, actions, branding, or
+other exact-page scrape behavior.
 
 The query also supports search operators, that you can use if needed to refine the search:
 | Operator | Functionality | Examples |
@@ -545,6 +554,7 @@ The query also supports search operators, that you can use if needed to refine t
 | \`"\"\` | Non-fuzzy matches a string of text | \`"Firecrawl"\`
 | \`-\` | Excludes certain keywords or negates other operators | \`-bad\`, \`-site:firecrawl.dev\`
 | \`site:\` | Only returns results from a specified website | \`site:firecrawl.dev\`
+| \`filetype:\` | Only returns results with a specific file extension | \`filetype:pdf\`, \`-filetype:pdf\`
 | \`inurl:\` | Only returns results that include a word in the URL | \`inurl:firecrawl\`
 | \`allinurl:\` | Only returns results that include multiple words in the URL | \`allinurl:git firecrawl\`
 | \`intitle:\` | Only returns results that include a word in the title of the page | \`intitle:Firecrawl\`
@@ -553,81 +563,67 @@ The query also supports search operators, that you can use if needed to refine t
 | \`imagesize:\` | Only returns images with exact dimensions | \`imagesize:1920x1080\`
 | \`larger:\` | Only returns images larger than specified dimensions | \`larger:1920x1080\`
 
-**Best for:** Finding specific information across multiple websites, when you don't know which website has the information; when you need the most relevant content for a query.
-**Not recommended for:** When you need to search the filesystem. When you already know which website to scrape (use scrape); when you need comprehensive coverage of a single website (use map or crawl.
+**Best for:** Finding sources across the web; getting bounded context for coding agents; docs/API lookups; release notes and changelogs; GitHub/research/PDF discovery; freshness-sensitive lookups; source-policy constrained search.
+**Not recommended for:** Searching the local filesystem; exact URL extraction (use scrape); comprehensive coverage of one known website (use map or crawl).
 **Common mistakes:** Using crawl or map for open-ended questions (use search instead).
-**Prompt Example:** "Find the latest research papers on AI published in 2023."
-**Sources:** web, images, news, default to web unless needed images or news.
-**Scrape Options:** Only use scrapeOptions when you think it is absolutely necessary. When you do so default to a lower limit to avoid timeouts, 5 or lower.
-**Optimal Workflow:** Search first using firecrawl_search without formats, then after fetching the results, use the scrape tool to get the content of the relevantpage(s) that you want to scrape
+**Sources:** web, images, news. Defaults to web.
+**Categories:** github, research, pdf.
+**API parity:** sources and categories accept simple string values or public API { type } objects.
+**Enterprise search:** enterprise accepts default, anon, and zdr for Search ZDR behavior when enabled for your team.
+**Source policy:** Prefer sourcePolicy.includeDomains/excludeDomains over manually writing many site: operators when you need hard returned-domain constraints.
+**Advanced search options:** advancedSearchOptions supports exact tbs and legacy filter pass-through. Do not combine freshness and advancedSearchOptions.tbs.
+**Content modes:**
+- \`results\`: title, URL, description/snippet, source, category, and position only. Cheapest discovery mode.
+- \`summary\`: Firecrawl summary context for each result. Default agent-context mode.
+- \`chunks\`: focused extractive chunks selected from markdown using query and optional focus. Useful for inspectable coding evidence under a hard character budget.
+- \`markdown\`: capped markdown content per result.
+**Character budgets:** maxCharsTotal is a hard cap for returned content/chunks. Metadata such as title, URL, and description is not counted.
+**Advanced scrape options:** advancedScrapeOptions can tune search-result scraping, but content owns formats. Use firecrawl_scrape for exact-page JSON extraction, screenshots, actions, and exact-page scrape-only privacy controls.
 
-**Usage Example without formats (Preferred):**
+**Usage Example (bounded context):**
 \`\`\`json
 {
   "name": "firecrawl_search",
   "arguments": {
-    "query": "top AI companies",
-    "limit": 5,
-    "sources": [
-      { "type": "web" }
-    ]
-  }
-}
-\`\`\`
-**Usage Example with formats:**
-\`\`\`json
-{
-  "name": "firecrawl_search",
-  "arguments": {
-    "query": "latest AI research papers 2023",
-    "limit": 5,
-    "lang": "en",
-    "country": "us",
-    "sources": [
-      { "type": "web" },
-      { "type": "images" },
-      { "type": "news" }
-    ],
-    "scrapeOptions": {
-      "formats": ["markdown"],
-      "onlyMainContent": true
+    "query": "Firecrawl Search API categories timeout ignoreInvalidURLs",
+    "content": "chunks",
+    "focus": "request parameters, defaults, response fields, and edge cases",
+    "maxResults": 5,
+    "maxCharsPerResult": 1200,
+    "maxCharsTotal": 5000,
+    "sourcePolicy": {
+      "includeDomains": ["docs.firecrawl.dev"]
     }
   }
 }
 \`\`\`
-**Returns:** Array of search results (with optional scraped content).
+
+**Usage Example (cheap discovery):**
+\`\`\`json
+{
+  "name": "firecrawl_search",
+  "arguments": {
+    "query": "latest AI search API benchmark",
+    "content": "results",
+    "maxResults": 10,
+    "freshness": "month",
+    "sources": ["web", "news"],
+    "categories": ["research"]
+  }
+}
+\`\`\`
+**Returns:** Flattened search results with source metadata, optional bounded content/chunks, usage, and warnings.
 `,
-  parameters: z.object({
-    query: z.string().min(1),
-    limit: z.number().optional(),
-    tbs: z.string().optional(),
-    filter: z.string().optional(),
-    location: z.string().optional(),
-    sources: z
-      .array(z.object({ type: z.enum(['web', 'images', 'news']) }))
-      .optional(),
-    scrapeOptions: scrapeParamsSchema.omit({ url: true }).partial().optional(),
-    enterprise: z.array(z.enum(['default', 'anon', 'zdr'])).optional(),
-  }),
+  parameters: searchContextSchema,
   execute: async (
     args: unknown,
     { session, log }: { session?: SessionData; log: Logger }
   ): Promise<string> => {
-    const client = getClient(session);
-    const { query, ...opts } = args as Record<string, unknown>;
-
-    const searchOpts = { ...opts } as Record<string, unknown>;
-    if (searchOpts.scrapeOptions) {
-      searchOpts.scrapeOptions = transformScrapeParams(
-        searchOpts.scrapeOptions as Record<string, unknown>
-      );
-    }
-
-    const cleaned = removeEmptyTopLevel(searchOpts);
-    log.info('Searching', { query: String(query) });
-    const res = await client.search(query as string, {
-      ...(cleaned as any),
+    const res = await searchContext(args, {
       origin: ORIGIN,
+      log,
+      apiKey: session?.firecrawlApiKey || process.env.FIRECRAWL_API_KEY,
+      apiUrl: process.env.FIRECRAWL_API_URL,
     });
     return asText(res);
   },
